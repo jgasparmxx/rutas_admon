@@ -1,0 +1,8 @@
+HTTP 409 en POST invitaciones_ruta: {"code":"23503","details":"Key (id_ruta)=(Al cerro de las piedras) is not present in table \"rutas\".","hint":null,"message":"insert or update on table \"invitaciones_ruta\" violates foreign key constraint \"invitaciones_ruta_id_ruta_fkey\""}
+HTTP 409 en POST invitaciones_ruta: {"code":"23503","details":"Key (id_ruta)=(Al cerro de las piedras) is not present in table \"rutas\".","hint":null,"message":"insert or update on table \"invitaciones_ruta\" violates foreign key constraint \"invitaciones_ruta_id_ruta_fkey\""}
+HTTP 409 en POST invitaciones_ruta: {"code":"23503","details":"Key (id_ruta)=(EXTRA) is not present in table \"rutas\".","hint":null,"message":"insert or update on table \"invitaciones_ruta\" violates foreign key constraint \"invitaciones_ruta_id_ruta_fkey\""}
+HTTP 404 en POST eventos: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.eventos' in the schema cache"}
+HTTP 400 en POST eventos: {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type bigint: \"2026-10-01T19:21:24.879Z\""}
+HTTP 400 en POST eventos: {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type bigint: \"2026-10-01T21:00:19.677Z\""}
+HTTP 400 en POST eventos: {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type bigint: \"2026-10-01T21:07:12.757Z\""}
+HTTP 400 en POST eventos: {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type bigint: \"2026-10-01T21:07:51.718Z\""}
