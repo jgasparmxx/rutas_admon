@@ -184,7 +184,8 @@ actual suspend fun exportFlyerToJpg(
     fileName: String,
     convocatoria: com.gaspar.rutas.admon.data.InvitacionRutaEntity,
     backgroundBytes: ByteArray, fullTextMsg: String,
-    transparency: Float
+    transparency: Float,
+    groupName: String
 ): String? {
     return try {
         val inputStream = java.io.ByteArrayInputStream(backgroundBytes)
@@ -208,7 +209,7 @@ actual suspend fun exportFlyerToJpg(
         
         val baseSize = kotlin.math.min(width, height).toFloat()
         val titleFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, (baseSize * 0.06).toInt())
-        val subFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, (baseSize * 0.045).toInt())
+        val subFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, (baseSize * 0.035).toInt())
         var bodyFontSize = (baseSize * 0.035).toInt()
         
         fun drawTextNoShadow(text: String, font: java.awt.Font, color: java.awt.Color, yPos: Int, alignCenter: Boolean = true, xPos: Int = 0) {
@@ -230,7 +231,8 @@ actual suspend fun exportFlyerToJpg(
         drawTextNoShadow("$tipo: ${convocatoria.idRuta}", titleFont, java.awt.Color(13, 71, 161), y)
         y += (titleFont.size * 1.5).toInt()
         
-        drawTextNoShadow(convocatoria.nombreAgrupacion.ifBlank { "Rutas Admon" }, subFont, java.awt.Color(183, 28, 28), y)
+        val finalGroupName = if (groupName.isNotBlank()) groupName else convocatoria.nombreAgrupacion.ifBlank { "Rutas Admon" }
+        drawTextNoShadow(finalGroupName, subFont, java.awt.Color(183, 28, 28), y)
         y += (subFont.size * 1.5).toInt()
         
         val cleanMsg = fullTextMsg.replace("*", "").replace("_", "")

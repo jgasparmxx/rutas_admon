@@ -1,4 +1,4 @@
-﻿package com.gaspar.rutas.admon.data
+package com.gaspar.rutas.admon.data
 
 import androidx.room.ConstructedBy
 import androidx.room.Database
@@ -15,7 +15,7 @@ import androidx.room.RoomDatabaseConstructor
         RequisitosSenderismoEntity::class,
         EventoEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 @ConstructedBy(RutasAdmonDatabaseConstructor::class)

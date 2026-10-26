@@ -1,4 +1,4 @@
-﻿package com.gaspar.rutas.admon.data
+package com.gaspar.rutas.admon.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
@@ -292,14 +292,8 @@ data class RequisitosSenderismoEntity(
 
 @Entity(
     tableName = "participantes_invitacion",
-    primaryKeys = ["id_invitacion", "email_senderista"],
+    primaryKeys = ["id_invitacion", "email_senderista", "tipo_ruta"],
     foreignKeys = [
-        ForeignKey(
-            entity = InvitacionRutaEntity::class,
-            parentColumns = ["id_invitacion"],
-            childColumns = ["id_invitacion"],
-            onDelete = ForeignKey.CASCADE
-        ),
         ForeignKey(
             entity = SenderistaEntity::class,
             parentColumns = ["email"],
@@ -308,7 +302,7 @@ data class RequisitosSenderismoEntity(
         )
     ],
     indices = [
-        androidx.room.Index(value = ["id_invitacion"]),
+        androidx.room.Index(value = ["id_invitacion", "tipo_ruta"]),
         androidx.room.Index(value = ["email_senderista"])
     ]
 )
@@ -318,6 +312,9 @@ data class ParticipanteInvitacionEntity(
     
     @ColumnInfo(name = "email_senderista")
     val emailSenderista: String,
+    
+    @ColumnInfo(name = "tipo_ruta")
+    val tipoRuta: String = "S",
     
     @ColumnInfo(name = "telefono_senderista")
     val telefonoSenderista: String,

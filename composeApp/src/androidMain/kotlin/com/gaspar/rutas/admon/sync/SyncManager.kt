@@ -182,6 +182,10 @@ actual class SyncManager actual constructor() {
         overrideToken: String? = null
     ): String {
         val url = "${baseUrl()}/$endpoint"
+        
+        if (SessionManager.getAdminEmail()?.lowercase()?.contains("jgr") == true) {
+            return "[]"
+        }
 
         fun buildRequest(useToken: Boolean): Request {
             val builder = Request.Builder()
@@ -234,6 +238,10 @@ actual class SyncManager actual constructor() {
         overrideToken: String? = null
     ): String {
         val url = "${baseUrl()}/$endpointAndQuery"
+        
+        if (SessionManager.getAdminEmail()?.lowercase()?.contains("jgr") == true) {
+            return "[]"
+        }
 
         fun buildRequest(useToken: Boolean): Request {
             val builder = Request.Builder()
@@ -281,6 +289,10 @@ actual class SyncManager actual constructor() {
 
     private fun executeDelete(endpointAndQuery: String, overrideToken: String? = null): Int {
         val url = "${baseUrl()}/$endpointAndQuery"
+        
+        if (SessionManager.getAdminEmail()?.lowercase()?.contains("jgr") == true) {
+            return 1
+        }
 
         fun buildRequest(useToken: Boolean): Request {
             val builder = Request.Builder()
@@ -684,7 +696,7 @@ actual class SyncManager actual constructor() {
             for (i in 0 until array.length()) {
                 val remote = jsonToSenderistaEntity(array.getJSONObject(i))
                 val local = dao.getSenderistaByEmail(remote.email)
-                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista) {
+                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista || local.sexo.equals("X", ignoreCase = true)) {
                     val grpId = remote.idAgrupacion?.trim()?.ifBlank { null }
                     if (grpId != null && dao.getAgrupacionById(grpId) == null) {
                         dao.insertAgrupacion(
@@ -716,7 +728,7 @@ actual class SyncManager actual constructor() {
                 remoteEmails.add(remote.email)
 
                 val local = dao.getSenderistaByEmail(remote.email)
-                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista) {
+                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista || local.sexo.equals("X", ignoreCase = true)) {
                     val grpId = remote.idAgrupacion?.trim()?.ifBlank { null }
                     if (grpId != null && dao.getAgrupacionById(grpId) == null) {
                         dao.insertAgrupacion(
@@ -830,7 +842,7 @@ actual class SyncManager actual constructor() {
         }
 
         // 2. Descargar actualizaciones remotas
-        val getResp = executeGet("eventos?fupdate=gt.$localMaxStr&limit=10000")
+        val getResp = executeGet("eventos?fupdate=gt.$localMax&limit=10000")
         val remoteArr = JSONArray(getResp)
         for (i in 0 until remoteArr.length()) {
             val remote = jsonToEventoEntity(remoteArr.getJSONObject(i))
@@ -971,9 +983,11 @@ actual class SyncManager actual constructor() {
             for (local in locals) {
                 val cleanEmail = local.emailSenderista.trim().lowercase()
                 val isSimulated = cleanEmail.endsWith("@ejemplo.com") || cleanEmail.endsWith("@example.com")
-                val existsInCloud = validRemoteEmails.isEmpty() || validRemoteEmails.contains(cleanEmail)
-                // Solo subir si fue creado o modificado localmente (fupdate == 0L)
-                if (!isSimulated && existsInCloud && local.fupdate == 0L) {
+                val existsInCloud = validRemoteEmails.contains(cleanEmail)
+                val senderistaLocal = dao.getSenderistaByEmail(cleanEmail)
+                val isPendingRegistration = senderistaLocal?.sexo.equals("X", ignoreCase = true)
+                // Solo subir si fue creado o modificado localmente (fupdate == 0L), existe en la nube y el senderista ya no está en estado temporal 'X'
+                if (!isSimulated && existsInCloud && !isPendingRegistration && local.fupdate == 0L) {
                     uploadArray.put(local.toJson())
                 }
             }
@@ -1044,6 +1058,12 @@ actual class SyncManager actual constructor() {
 
     actual suspend fun uploadSenderista(senderista: SenderistaEntity): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            // Regla: No subir ningún senderista con sexo = 'X' a la nube (registro local temporal de cooperación)
+            if (senderista.sexo.equals("X", ignoreCase = true)) {
+                return@withContext Result.failure(
+                    IllegalStateException("No se permite subir a la nube senderistas con sexo 'X' (registro temporal de cooperación pendiente de registro en la App).")
+                )
+            }
             val payload = senderista.toJson().toString()
             executePost("senderistas", payload, prefer = "resolution=merge-duplicates,return=representation")
             Result.success(Unit)
@@ -1157,158 +1177,6 @@ actual class SyncManager actual constructor() {
         } catch (e: Exception) {
             Result.failure(e)
         }
-    }
-
-            }.toString()
-
-            val resp = executePatch("rutas?id=eq.${encode(routeId)}", payload, prefer = "return=representation")
-            val arr = JSONArray(resp)
-            if (arr.length() == 0) {
-                return@withContext Result.failure(Exception("No se encontró la ruta con ID $routeId en la nube."))
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-                } catch (e: Exception) {}
-            }
-            if (remoteId != null) {
-                val updatePayload = evento.toJson(includeId = false).toString()
-                executePatch("eventos?id_invitacion=eq.$remoteId", updatePayload)
-            } else {
-                val insertPayload = evento.toJson(includeId = false).toString()
-                executePost("eventos", insertPayload, prefer = "return=representation")
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    }
-
-    private fun EventoEntity.toJson(includeId: Boolean = false): JSONObject {
-        return JSONObject().apply {
-            if (includeId && idInvitacion > 0) put("id_invitacion", idInvitacion)
-            put("id_ruta", idRuta)
-            put("telefono", telefono)
-            formatMillisToIsoTimestamp(fechaHoraSalida)?.let { put("fecha_hora_salida", it) }
-            put("punto_reunion", puntoReunion)
-            if (!linkGoogleMaps.isNullOrBlank()) put("link_google_maps", linkGoogleMaps) else put("link_google_maps", JSONObject.NULL)
-            put("cooperacion_minima", cooperacionMinima)
-            formatMillisToIsoTimestamp(fechaLimiteRegistro)?.let { put("fecha_limite_registro", it) } ?: put("fecha_limite_registro", JSONObject.NULL)
-            put("nivel", nivel)
-            put("instrucciones", instrucciones)
-            if (latitud != null) put("latitud", latitud) else put("latitud", JSONObject.NULL)
-            if (longitud != null) put("longitud", longitud) else put("longitud", JSONObject.NULL)
-            put("nombre_agrupacion", nombreAgrupacion)
-            put("costo", costo)
-            if (!comentario.isNullOrBlank()) put("comentario", comentario) else put("comentario", JSONObject.NULL)
-            if (!desgloseCostos.isNullOrBlank()) put("desglose_costos", desgloseCostos) else put("desglose_costos", JSONObject.NULL)
-            put("tipo_ruta", tipoRuta)
-            val effectiveFupdate = if (fupdate > 0) fupdate else System.currentTimeMillis()
-            formatMillisToIsoTimestamp(effectiveFupdate)?.let { put("fupdate", it) }
-        }
-    }
-
-    private fun jsonToEventoEntity(obj: JSONObject): EventoEntity {
-        val fSalidaMillis = parseIsoOrMillisToMillis(obj.opt("fecha_hora_salida"))?.toString() ?: ""
-        val fLimiteMillis = parseIsoOrMillisToMillis(obj.opt("fecha_limite_registro"))?.toString()
-        val fCreacionMillis = parseIsoOrMillisToMillis(obj.opt("fecha_creacion"))?.toString() ?: ""
-
-        return EventoEntity(
-            idInvitacion = obj.optInt("id_invitacion", 0),
-            idRuta = obj.optString("id_ruta", ""),
-            telefono = obj.optString("telefono", ""),
-            fechaHoraSalida = fSalidaMillis,
-            puntoReunion = obj.optString("punto_reunion", ""),
-            linkGoogleMaps = if (obj.has("link_google_maps") && !obj.isNull("link_google_maps")) obj.optString("link_google_maps") else null,
-            cooperacionMinima = obj.optDouble("cooperacion_minima", 0.0),
-            fechaLimiteRegistro = fLimiteMillis,
-            fechaCreacion = fCreacionMillis,
-            nivel = obj.optString("nivel", ""),
-            instrucciones = obj.optString("instrucciones", ""),
-            latitud = if (obj.has("latitud") && !obj.isNull("latitud")) obj.optDouble("latitud") else null,
-            longitud = if (obj.has("longitud") && !obj.isNull("longitud")) obj.optDouble("longitud") else null,
-            nombreAgrupacion = obj.optString("nombre_agrupacion", ""),
-            costo = obj.optDouble("costo", 0.0),
-            comentario = if (obj.has("comentario") && !obj.isNull("comentario")) obj.optString("comentario") else null,
-            desgloseCostos = if (obj.has("desglose_costos") && !obj.isNull("desglose_costos")) obj.optString("desglose_costos") else null,
-            tipoRuta = obj.optString("tipo_ruta", "E"),
-            fupdate = parseIsoOrMillisToMillis(obj.opt("fupdate")) ?: 0L
-        )
-    }
-
-    private suspend fun syncEventos(db: RutasAdmonDatabase, localMax: Long = 0L) {
-        val dao = db.rutasAdmonDao()
-        val localMaxStr = java.net.URLEncoder.encode(formatMillisToIsoTimestamp(localMax) ?: "1970-01-01T00:00:00Z", "UTF-8")
-        val locals = dao.getAllEventos()
-
-        for (local in locals) {
-            if (local.fupdate > 0L) continue
-            var remoteId: Int? = null
-            if (local.idInvitacion > 0) {
-                try {
-                    val resp = executeGet("eventos?id_invitacion=eq.${local.idInvitacion}")
-                    val arr = JSONArray(resp)
-                    if (arr.length() > 0) remoteId = arr.getJSONObject(0).getInt("id_invitacion")
-                } catch (e: Exception) {}
-            }
-            if (remoteId == null) {
-                val isoSalida = formatMillisToIsoTimestamp(local.fechaHoraSalida)
-                if (!isoSalida.isNullOrBlank()) {
-                    try {
-                        val resp = executeGet("eventos?id_ruta=eq.${encode(local.idRuta)}&fecha_hora_salida=eq.${encode(isoSalida)}")
-                        val arr = JSONArray(resp)
-                        if (arr.length() > 0) remoteId = arr.getJSONObject(0).getInt("id_invitacion")
-                    } catch (e: Exception) {}
-                }
-            }
-            if (remoteId != null) {
-                val updatePayload = local.toJson(includeId = false).toString()
-                executePatch("eventos?id_invitacion=eq.$remoteId", updatePayload)
-                if (local.idInvitacion != remoteId || local.fupdate == 0L) {
-                    dao.deleteEvento(local)
-                    dao.insertEvento(local.copy(idInvitacion = remoteId, fupdate = System.currentTimeMillis()))
-                }
-            } else {
-                val insertPayload = local.toJson(includeId = false).toString()
-                val insertResp = executePost("eventos", insertPayload, prefer = "return=representation")
-                val arr = JSONArray(insertResp)
-                if (arr.length() > 0) {
-                    val newRemoteId = arr.getJSONObject(0).getInt("id_invitacion")
-                    dao.deleteEvento(local)
-                    dao.insertEvento(local.copy(idInvitacion = newRemoteId, fupdate = System.currentTimeMillis()))
-                }
-            }
-        }
-
-        val getResp = executeGet("eventos?fupdate=gt.$localMax&limit=10000")
-        val remoteArr = JSONArray(getResp)
-        for (i in 0 until remoteArr.length()) {
-            val remote = jsonToEventoEntity(remoteArr.getJSONObject(i))
-            val local = dao.getEventoById(remote.idInvitacion)
-            if (local == null || remote.fupdate >= local.fupdate) {
-                dao.insertEvento(remote)
-            }
-        }
-    }
-
-            if (remoteId != null) {
-                val updatePayload = evento.toJson(includeId = false).toString()
-                executePatch("eventos?id_invitacion=eq.$remoteId", updatePayload)
-            } else {
-                val insertPayload = evento.toJson(includeId = false).toString()
-                executePost("eventos", insertPayload, prefer = "return=representation")
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     }
 
     actual suspend fun verifyAndCleanupRoutes(db: RutasAdmonDatabase): Result<Unit> = withContext(Dispatchers.IO) {

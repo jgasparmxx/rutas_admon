@@ -459,6 +459,56 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
                             ) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 // Compute level dynamically if empty
+                                if (conv.tipoRuta == "E") {
+                                    Text(
+                                        text = "DATOS DEL EVENTO",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
+                                    DetailItem(label = "Nombre del Evento", value = conv.idRuta)
+                                    
+                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            DetailItem(label = "Fecha/Hora Salida", value = formatTimeMillis(conv.fechaHoraSalida))
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            DetailItem(label = "Fecha LÃ­mite", value = conv.fechaLimiteRegistro?.let { formatTimeMillis(it) } ?: "N/A")
+                                        }
+                                    }
+                                    
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                                    
+                                    if (conv.instrucciones.isNotBlank()) {
+                                        Text("Detalles del evento", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        val detailsText = com.gaspar.rutas.admon.util.parseWhatsAppMarkdownToAnnotatedString(com.gaspar.rutas.admon.util.htmlToWhatsAppMarkdown(conv.instrucciones))
+                                        Text(
+                                            text = detailsText,
+                                            fontSize = 14.sp,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                    }
+                                    
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                                    
+                                    DetailItem(label = "AgrupaciÃ³n que Invita", value = conv.nombreAgrupacion.ifBlank { "No especificada" })
+                                    LinkableDetailItem(label = "Punto de ReuniÃ³n", value = conv.puntoReunion, url = conv.linkGoogleMaps)
+                                    
+                                    if (!conv.comentario.isNullOrBlank()) {
+                                        DetailItem(label = "Costos del evento (Comentario)", value = conv.comentario)
+                                    }
+                                    if (conv.costo > 0.0) {
+                                        DetailItem(label = "Costo Total", value = "$${conv.costo} MXN")
+                                    }
+                                    if (conv.cooperacionMinima > 0.0) {
+                                        DetailItem(label = "CooperaciÃ³n MÃ­nima", value = "$${conv.cooperacionMinima} MXN")
+                                    }
+                                    
+                                    DetailItem(label = "TelÃ³fono de Coordinador", value = conv.telefono)
+                                } else {
                                 val calculatedLevelState = produceState(initialValue = conv.nivel, key1 = conv, key2 = route) {
                                     value = conv.nivel
                                     if (value.isBlank() && route != null) {
@@ -558,8 +608,8 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
                                 
                                 DetailItem(label = "AgrupaciÃ³n que Invita", value = conv.nombreAgrupacion.ifBlank { "No especificada" })
-                                DetailItem(label = "Punto de ReuniÃ³n", value = conv.puntoReunion)
-                                DetailItem(label = "Link Google Maps", value = conv.linkGoogleMaps ?: "Ninguno")
+                                LinkableDetailItem(label = "Punto de ReuniÃ³n", value = conv.puntoReunion, url = conv.linkGoogleMaps)
+
                                 if (conv.cooperacionMinima > 0.0) {
                                     DetailItem(label = "CooperaciÃ³n MÃ­nima Requerida", value = "$${conv.cooperacionMinima} MXN")
                                 }
@@ -628,6 +678,7 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
                                 val displayInstructions = instructionsState.value
                                 if (displayInstructions.isNotBlank()) {
                                     DetailItem(label = "Equipo e Instrucciones", value = displayInstructions)
+                                }
                                 }
                             }
                         }
@@ -1869,7 +1920,10 @@ $instructionsText
                                             isGenerating = true
                                             scope.launch {
                                                 try {
-                                                    val path = com.gaspar.rutas.admon.util.exportFlyerToJpg("flyer_${System.currentTimeMillis()}.jpg", conv, bytes, flyerMsg, flyerBgTransparency)
+                                                    val groupId = routesMap[conv.idInvitacion]?.agrupacion ?: conv.nombreAgrupacion
+                                                    val agName = dao.getAgrupacionById(groupId)?.nombre ?: groupId
+                                                    val safeId = conv.idRuta.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                                                    val path = com.gaspar.rutas.admon.util.exportFlyerToJpg("Flyer_$safeId.jpg", conv, bytes, flyerMsg, flyerBgTransparency, agName)
                                                     if (path != null) {
                                                         println("Flyer generado exitosamente en: $path")
                                                     }
@@ -1908,7 +1962,10 @@ $instructionsText
                                                 // Load bytes via compose resources
                                                 @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
                                                 val bytes = rutas_admon.composeapp.generated.resources.Res.readBytes("files/flyers/${theme.second}")
-                                                val path = com.gaspar.rutas.admon.util.exportFlyerToJpg("flyer_${System.currentTimeMillis()}.jpg", conv, bytes, flyerMsg, flyerBgTransparency)
+                                                val groupId = routesMap[conv.idInvitacion]?.agrupacion ?: conv.nombreAgrupacion
+                                                val agName = dao.getAgrupacionById(groupId)?.nombre ?: groupId
+                                                val safeId = conv.idRuta.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                                                val path = com.gaspar.rutas.admon.util.exportFlyerToJpg("Flyer_$safeId.jpg", conv, bytes, flyerMsg, flyerBgTransparency, agName)
                                                 if (path != null) {
                                                     println("Flyer generado exitosamente en: $path")
                                                 }

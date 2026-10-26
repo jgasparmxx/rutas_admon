@@ -703,7 +703,7 @@ actual class SyncManager actual constructor() {
             for (i in 0 until array.length()) {
                 val remote = jsonToSenderistaEntity(array.getJSONObject(i))
                 val local = dao.getSenderistaByEmail(remote.email)
-                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista) {
+                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista || local.sexo.equals("X", ignoreCase = true)) {
                     val grpId = remote.idAgrupacion?.trim()?.ifBlank { null }
                     if (grpId != null && dao.getAgrupacionById(grpId) == null) {
                         dao.insertAgrupacion(
@@ -735,7 +735,7 @@ actual class SyncManager actual constructor() {
                 remoteEmails.add(remote.email)
 
                 val local = dao.getSenderistaByEmail(remote.email)
-                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista) {
+                if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista || local.sexo.equals("X", ignoreCase = true)) {
                     val grpId = remote.idAgrupacion?.trim()?.ifBlank { null }
                     if (grpId != null && dao.getAgrupacionById(grpId) == null) {
                         dao.insertAgrupacion(
@@ -990,9 +990,11 @@ actual class SyncManager actual constructor() {
             for (local in locals) {
                 val cleanEmail = local.emailSenderista.trim().lowercase()
                 val isSimulated = cleanEmail.endsWith("@ejemplo.com") || cleanEmail.endsWith("@example.com")
-                val existsInCloud = validRemoteEmails.isEmpty() || validRemoteEmails.contains(cleanEmail)
-                // Solo subir si fue creado o modificado localmente (fupdate == 0L)
-                if (!isSimulated && existsInCloud && local.fupdate == 0L) {
+                val existsInCloud = validRemoteEmails.contains(cleanEmail)
+                val senderistaLocal = dao.getSenderistaByEmail(cleanEmail)
+                val isPendingRegistration = senderistaLocal?.sexo.equals("X", ignoreCase = true)
+                // Solo subir si fue creado o modificado localmente (fupdate == 0L), existe en la nube y el senderista ya no está en estado temporal 'X'
+                if (!isSimulated && existsInCloud && !isPendingRegistration && local.fupdate == 0L) {
                     uploadArray.put(local.toJson())
                 }
             }
@@ -1063,6 +1065,12 @@ actual class SyncManager actual constructor() {
 
     actual suspend fun uploadSenderista(senderista: SenderistaEntity): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            // Regla: No subir ningún senderista con sexo = 'X' a la nube (registro local temporal de cooperación)
+            if (senderista.sexo.equals("X", ignoreCase = true)) {
+                return@withContext Result.failure(
+                    IllegalStateException("No se permite subir a la nube senderistas con sexo 'X' (registro temporal de cooperación pendiente de registro en la App).")
+                )
+            }
             val payload = senderista.toJson().toString()
             executePost("senderistas", payload, prefer = "resolution=merge-duplicates,return=representation")
             Result.success(Unit)

@@ -1,4 +1,4 @@
-﻿package com.gaspar.rutas.admon.data
+package com.gaspar.rutas.admon.data
 
 import androidx.room.Dao
 import androidx.room.Delete
@@ -26,10 +26,10 @@ interface RutasAdmonDao {
 
 
     // --- SENDERISTAS ---
-    @Query("SELECT * FROM senderistas ORDER BY nombre ASC")
+    @Query("SELECT * FROM senderistas WHERE rol NOT IN ('A', 'O') ORDER BY nombre ASC")
     fun getAllSenderistasFlow(): Flow<List<SenderistaEntity>>
 
-    @Query("SELECT * FROM senderistas")
+    @Query("SELECT * FROM senderistas WHERE rol NOT IN ('A', 'O')")
     suspend fun getAllSenderistas(): List<SenderistaEntity>
 
     @Query("SELECT * FROM senderistas WHERE LOWER(email) = LOWER(:email) LIMIT 1")
@@ -44,7 +44,7 @@ interface RutasAdmonDao {
     @Delete
     suspend fun deleteSenderista(senderista: SenderistaEntity): Int
 
-    @Query("SELECT MAX(fupdate) FROM senderistas")
+    @Query("SELECT MAX(fupdate) FROM senderistas WHERE sexo != 'X'")
     suspend fun getMaxFupdate(): Long?
 
 
@@ -193,31 +193,8 @@ interface RutasAdmonDao {
             LEFT JOIN agrupaciones a ON s.id_agrupacion = a.id_agrupacion
             INNER JOIN invitaciones_ruta ir ON pi.id_invitacion = ir.id_invitacion
             INNER JOIN rutas r ON ir.id_ruta = r.id
-            WHERE r.agrupacion = (SELECT nombre FROM agrupaciones WHERE id_agrupacion = :groupId LIMIT 1) OR s.id_agrupacion = :groupId
-            
-            UNION
-            
-            -- GuÃ­as (Creadores de la ruta)
-            SELECT 
-                s.id_agrupacion,
-                a.nombre AS agrupacion_nombre,
-                s.nombre AS senderista_nombre,
-                CAST((strftime('%s', 'now') - (CAST(s.fecha_nacimiento AS REAL) / 1000)) / 31557600 AS INTEGER) AS edad,
-                s.sexo,
-                s.nivel_senderista,
-                s.bloqueado,
-                s.fupdate,
-                0.0 AS cooperacion_pagada,
-                replace(date(CAST(ir.fecha_hora_salida AS REAL) / 1000, 'unixepoch'), '-', '/') AS fecha_hora_salida,
-                r.nombre AS ruta_nombre,
-                r.conectividad AS ruta_conectividad_porcentaje,
-                r.distancia_gps,
-                r.desnivel_positivo
-            FROM invitaciones_ruta ir
-            INNER JOIN rutas r ON ir.id_ruta = r.id
-            INNER JOIN senderistas s ON ir.telefono = s.telefono
-            LEFT JOIN agrupaciones a ON s.id_agrupacion = a.id_agrupacion
-            WHERE r.agrupacion = (SELECT nombre FROM agrupaciones WHERE id_agrupacion = :groupId LIMIT 1) OR s.id_agrupacion = :groupId
+            WHERE (r.agrupacion = (SELECT nombre FROM agrupaciones WHERE id_agrupacion = :groupId LIMIT 1) OR s.id_agrupacion = :groupId)
+              AND s.rol NOT IN ('A', 'O')
         )
         ORDER BY fecha_hora_salida DESC, senderista_nombre ASC
     """)

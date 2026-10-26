@@ -143,10 +143,11 @@ actual suspend fun exportFlyerToJpg(
     fileName: String,
     convocatoria: com.gaspar.rutas.admon.data.InvitacionRutaEntity,
     backgroundBytes: ByteArray, fullTextMsg: String,
-    transparency: Float
+    transparency: Float,
+    groupName: String
 ): String? {
     return try {
-        val context = com.gaspar.rutas.admon.ContextProvider.context ?: return null
+        val context = com.gaspar.rutas.admon.MainActivity.appContext
         val options = android.graphics.BitmapFactory.Options().apply { inMutable = true }
         val bitmap = android.graphics.BitmapFactory.decodeByteArray(backgroundBytes, 0, backgroundBytes.size, options)
             ?: return null
@@ -156,7 +157,6 @@ actual suspend fun exportFlyerToJpg(
         val height = canvas.height.toFloat()
         
         val baseSize = kotlin.math.min(width, height)
-        val baseSize = kotlin.math.min(width, height)
         val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.parseColor("#0D47A1")
             textSize = baseSize * 0.06f
@@ -165,7 +165,7 @@ actual suspend fun exportFlyerToJpg(
         }
         val subPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.parseColor("#B71C1C")
-            textSize = baseSize * 0.045f
+            textSize = baseSize * 0.035f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             textAlign = android.graphics.Paint.Align.CENTER
         }
@@ -187,7 +187,8 @@ actual suspend fun exportFlyerToJpg(
         canvas.drawText("$tipo: ${convocatoria.idRuta}", width/2f, y, titlePaint)
         y += titlePaint.textSize * 1.5f
         
-        canvas.drawText(convocatoria.nombreAgrupacion.ifBlank { "Rutas Admon" }, width/2f, y, subPaint)
+        val finalGroupName = if (groupName.isNotBlank()) groupName else convocatoria.nombreAgrupacion.ifBlank { "Rutas Admon" }
+        canvas.drawText(finalGroupName, width/2f, y, subPaint)
         y += subPaint.textSize * 1.5f
         
         val cleanMsg = fullTextMsg.replace("*", "").replace("_", "")
@@ -231,23 +232,25 @@ actual suspend fun exportFlyerToJpg(
         staticLayout.draw(canvas)
         canvas.restore()
 
-        val cacheDir = context.cacheDir
-        val file = java.io.File(cacheDir, fileName)
+        val picturesDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
+        if (!picturesDir.exists()) {
+            picturesDir.mkdirs()
+        }
+        val file = java.io.File(picturesDir, fileName)
         val out = java.io.FileOutputStream(file)
         bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
         out.flush()
         out.close()
         
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, ".provider", file)
-        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        android.media.MediaScannerConnection.scanFile(
+            context,
+            arrayOf(file.absolutePath),
+            arrayOf("image/jpeg")
+        ) { _, _ -> }
+
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(context, "Flyer guardado en Imágenes: $fileName", android.widget.Toast.LENGTH_LONG).show()
         }
-        val chooser = android.content.Intent.createChooser(shareIntent, "Compartir Flyer").apply {
-            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(chooser)
         
         file.absolutePath
     } catch (e: Exception) {

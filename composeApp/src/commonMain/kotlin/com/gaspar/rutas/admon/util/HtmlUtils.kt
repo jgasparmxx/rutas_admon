@@ -1,5 +1,12 @@
 package com.gaspar.rutas.admon.util
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+
 fun htmlToWhatsAppMarkdown(html: String?): String {
     if (html.isNullOrBlank()) return ""
 
@@ -44,4 +51,46 @@ fun htmlToWhatsAppMarkdown(html: String?): String {
     text = text.replace(Regex("\\n{3,}"), "\n\n")
 
     return text.trim()
+}
+
+fun parseWhatsAppMarkdownToAnnotatedString(text: String): AnnotatedString {
+    return buildAnnotatedString {
+        var currentIndex = 0
+        // Regex to match *bold*, _italic_, ~strikethrough~
+        // It uses a positive lookbehind and lookahead to avoid matching mid-word like in URLs,
+        // but for simplicity we match the marker, the content, and the marker.
+        val pattern = Regex("([*_~])(.+?)\\1")
+        val matches = pattern.findAll(text)
+        
+        for (match in matches) {
+            val start = match.range.first
+            val end = match.range.last + 1
+            
+            // Append text before the match
+            if (currentIndex < start) {
+                append(text.substring(currentIndex, start))
+            }
+            
+            val marker = match.groupValues[1]
+            val content = match.groupValues[2]
+            
+            val style = when (marker) {
+                "*" -> SpanStyle(fontWeight = FontWeight.Bold)
+                "_" -> SpanStyle(fontStyle = FontStyle.Italic)
+                "~" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                else -> SpanStyle()
+            }
+            
+            pushStyle(style)
+            append(content)
+            pop()
+            
+            currentIndex = end
+        }
+        
+        // Append remaining text
+        if (currentIndex < text.length) {
+            append(text.substring(currentIndex))
+        }
+    }
 }

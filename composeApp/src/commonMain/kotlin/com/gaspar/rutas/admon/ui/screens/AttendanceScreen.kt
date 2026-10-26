@@ -4,9 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -25,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.gaspar.rutas.admon.data.InvitacionRutaEntity
 import com.gaspar.rutas.admon.data.ParticipanteInvitacionEntity
 import com.gaspar.rutas.admon.data.RutasAdmonDatabase
@@ -52,6 +58,7 @@ fun AttendanceTabContent(db: RutasAdmonDatabase, selectedConvocation: Invitacion
     }?.collectAsState(initial = emptyList())
 
     var showAddParticipantDialog by remember { mutableStateOf(false) }
+    var generatedEmailContent by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var participantToDelete by remember { mutableStateOf<ParticipanteInvitacionEntity?>(null) }
     var participantNameToDelete by remember { mutableStateOf("") }
@@ -104,7 +111,7 @@ fun AttendanceTabContent(db: RutasAdmonDatabase, selectedConvocation: Invitacion
                     }
                 }
                 
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = {
                             scope.launch {
@@ -198,6 +205,23 @@ fun AttendanceTabContent(db: RutasAdmonDatabase, selectedConvocation: Invitacion
                             contentDescription = "Exportar a PDF",
                             tint = MaterialTheme.colorScheme.error
                         )
+                    }
+                    
+                    if (conv.tipoRuta == "E" && conv.cooperacionMinima > 0.0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = { showAddParticipantDialog = true },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color(0xFFFFC107), // Amarillo
+                                contentColor = Color.Black // Negro
+                            ),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add, 
+                                contentDescription = "Agregar asistente"
+                            )
+                        }
                     }
                 }
             }
@@ -518,6 +542,180 @@ fun AttendanceTabContent(db: RutasAdmonDatabase, selectedConvocation: Invitacion
                     documentToView = null
                 }) {
                     Text("Cerrar")
+                }
+            }
+        )
+    }
+    if (showAddParticipantDialog && selectedConvocation != null) {
+        val conv = selectedConvocation
+        var nameInput by remember { mutableStateOf("") }
+        var emailInput by remember { mutableStateOf("") }
+        var phoneInput by remember { mutableStateOf("") }
+        var coopInput by remember { mutableStateOf(conv.cooperacionMinima.toString()) }
+        var comprobanteBytes by remember { mutableStateOf<ByteArray?>(null) }
+        var errorMsg by remember { mutableStateOf("") }
+        
+        val nameFocusRequester = remember { FocusRequester() }
+        val emailFocusRequester = remember { FocusRequester() }
+        val phoneFocusRequester = remember { FocusRequester() }
+        val coopFocusRequester = remember { FocusRequester() }
+
+        AlertDialog(
+            onDismissRequest = { showAddParticipantDialog = false },
+            title = { Text("Agregar Asistente") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (errorMsg.isNotBlank()) {
+                        Text(errorMsg, color = MaterialTheme.colorScheme.error)
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("Nombre") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(nameFocusRequester)
+                    )
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        label = { Text("Email") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(emailFocusRequester),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    )
+                    OutlinedTextField(
+                        value = phoneInput,
+                        onValueChange = { newValue -> 
+                            phoneInput = newValue.filter { it.isDigit() }
+                        },
+                        label = { Text("Teléfono") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(phoneFocusRequester),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    )
+                    OutlinedTextField(
+                        value = coopInput,
+                        onValueChange = { coopInput = it },
+                        label = { Text("Cooperación") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(coopFocusRequester),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    com.gaspar.rutas.admon.ui.components.ImagePicker(
+                        onImagePicked = { bytes -> comprobanteBytes = bytes }
+                    ) { onClick ->
+                        Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (comprobanteBytes == null) "Buscar Comprobante" else "Comprobante Seleccionado (${comprobanteBytes!!.size / 1024} KB)")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val emailClean = emailInput.trim().lowercase()
+                    if (nameInput.isBlank()) {
+                        errorMsg = "Por favor ingrese el nombre"
+                        nameFocusRequester.requestFocus()
+                        return@Button
+                    }
+                    if (emailClean.isBlank() || !"^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$".toRegex().matches(emailClean)) {
+                        errorMsg = "El formato de email no es válido"
+                        emailFocusRequester.requestFocus()
+                        return@Button
+                    }
+                    if (phoneInput.isBlank()) {
+                        errorMsg = "Por favor ingrese el teléfono"
+                        phoneFocusRequester.requestFocus()
+                        return@Button
+                    }
+                    val coopVal = coopInput.toDoubleOrNull() ?: 0.0
+                    if (coopVal < conv.cooperacionMinima) {
+                        errorMsg = "La cooperación no puede ser menor a $${conv.cooperacionMinima}"
+                        coopFocusRequester.requestFocus()
+                        return@Button
+                    }
+                    if (coopVal <= 0.0) {
+                        errorMsg = "La cooperación debe ser mayor a cero"
+                        coopFocusRequester.requestFocus()
+                        return@Button
+                    }
+                    
+                    scope.launch {
+                        try {
+                            val existingSenderista = dao.getSenderistaByEmail(emailClean)
+                            // Utilizar el email tal cual existe en la base de datos (por si varían mayúsculas/minúsculas) para no romper el Foreign Key
+                            val finalEmail = existingSenderista?.email ?: emailClean
+                            
+                            if (existingSenderista == null) {
+                                val currentDate = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
+                                val loginIdAgrupacion = com.gaspar.rutas.admon.sync.SessionManager.getLoggedInGroupId() ?: com.gaspar.rutas.admon.sync.SessionManager.getAppGroupId()
+                                val newSenderista = SenderistaEntity(
+                                    email = finalEmail,
+                                    nombre = nameInput,
+                                    telefono = phoneInput,
+                                    sexo = "X",
+                                    idAgrupacion = loginIdAgrupacion,
+                                    fechaNacimiento = currentDate,
+                                    aQuienesAvisar = "NA",
+                                    aQuienAvisarTelefono1 = "NA",
+                                    tieneEnfermedadCronica = "N",
+                                    fupdate = 0L // 0L para denotar registro local temporal (sexo 'X') y no alterar el delta sync
+                                )
+                                dao.insertSenderista(newSenderista)
+                            }
+                            
+                            val newParticipante = ParticipanteInvitacionEntity(
+                                idInvitacion = conv.idInvitacion,
+                                emailSenderista = finalEmail,
+                                tipoRuta = conv.tipoRuta,
+                                telefonoSenderista = phoneInput,
+                                cooperacion = coopVal,
+                                fechaRegistro = com.gaspar.rutas.admon.util.getCurrentDateTimeString(),
+                                comprobantePago = comprobanteBytes,
+                                fechaComprobante = if (comprobanteBytes != null) com.gaspar.rutas.admon.util.getCurrentDateTimeString() else null,
+                                fupdate = 0L // 0L para ser subido a la nube una vez que el senderista se registre formalmente
+                            )
+                            dao.insertParticipante(newParticipante)
+                            
+                            val subject = "¡Únete a nuestra App de Senderismo!"
+                            val body = "" +
+                                "Hola $nameInput,\n\n" +
+                                "¡Gracias por tu registro en nuestra actividad!\n" +
+                                "Te invitamos a descargar nuestra aplicación móvil para que puedas enterarte de todas nuestras salidas a senderar, próximos eventos y novedades de la agrupación.\n\n" +
+                                "👉 Descarga para Android: [Link a Play Store]\n" +
+                                "👉 Descarga para iOS: [Link a App Store]\n\n" +
+                                "¡Nos vemos en la ruta!"
+                            
+                            generatedEmailContent = "Para: $finalEmail\nAsunto: $subject\n\n$body"
+                            
+                            showAddParticipantDialog = false
+                        } catch (e: Exception) {
+                            errorMsg = "Error FK (Participante): ${e.message}"
+                        }
+                    }
+                }) {
+                    Text("Guardar Localmente")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddParticipantDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (generatedEmailContent != null) {
+        AlertDialog(
+            onDismissRequest = { generatedEmailContent = null },
+            title = { Text("Correo Generado (Prueba)") },
+            text = { 
+                Text(generatedEmailContent!!) 
+            },
+            confirmButton = {
+                Button(onClick = { generatedEmailContent = null }) {
+                    Text("Entendido")
                 }
             }
         )
