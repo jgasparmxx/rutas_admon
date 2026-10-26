@@ -1,4 +1,4 @@
-package com.gaspar.rutas.admon.util
+﻿package com.gaspar.rutas.admon.util
 
 expect fun exportToCsv(fileName: String, content: String): Boolean
 expect fun getCurrentDateTimeString(): String
@@ -23,7 +23,16 @@ data class PdfExportData(
     val participantes: List<PdfParticipantData>
 )
 
+expect suspend fun exportFlyerToJpg(
+    fileName: String,
+    convocatoria: com.gaspar.rutas.admon.data.InvitacionRutaEntity,
+    backgroundBytes: ByteArray,
+    fullTextMsg: String,
+    transparency: Float = 95f
+): String?
+
 expect fun saveAndOpenDocument(fileName: String, bytes: ByteArray): String?
 
 
 expect fun exportToPdf(fileName: String, data: PdfExportData): Boolean
+

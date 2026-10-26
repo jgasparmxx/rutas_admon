@@ -39,6 +39,7 @@ import com.gaspar.rutas.admon.data.EventoEntity
 import com.gaspar.rutas.admon.data.toConvocatoriaConRuta
 import com.gaspar.rutas.admon.sync.MapUrlHelper
 import com.gaspar.rutas.admon.sync.SyncManager
+import rutas_admon.composeapp.generated.resources.Res
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -105,6 +106,9 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
     var showEventDialog by remember { mutableStateOf(false) }
     var eventToEdit by remember { mutableStateOf<InvitacionRutaEntity?>(null) }
     var showShareDialog by remember { mutableStateOf(false) }
+    var showFlyerThemeDialog by remember { mutableStateOf(false) }
+    var flyerMsg by remember { mutableStateOf("") }
+    var flyerBgTransparency by remember { mutableStateOf(95f) }
     var convocationToShare by remember { mutableStateOf<InvitacionRutaEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var convocationToDelete by remember { mutableStateOf<InvitacionRutaEntity?>(null) }
@@ -1115,9 +1119,11 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(
-                        "Selecciona la plataforma para compartir esta convocatoria. El mensaje se copiarÃ¡ automÃ¡ticamente al portapapeles.",
+                        "Selecciona la plataforma para compartir esta convocatoria. El mensaje se copiará automáticamente al portapapeles.",
                         fontSize = 14.sp
                     )
+                    
+
                     
                     val isLoaded = route != null || conv.tipoRuta == "E"
                     if (isLoaded) {
@@ -1236,6 +1242,18 @@ $instructionsText
 
 Â¡AcompÃ¡Ã±anos a esta aventura! ðŸŒ²
                             """.trimIndent()
+                        }
+                        
+                        Button(
+                            onClick = { 
+                                flyerMsg = msg
+                                showFlyerThemeDialog = true
+                                showShareDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Crear Flyer (JPG) 🖼️", fontWeight = FontWeight.Bold)
                         }
                         
                         Button(
@@ -1808,8 +1826,121 @@ $instructionsText
                 }
             }
         )
-    }
-}
+    } // Cierra if (showEventDialog...)
+    
+    if (showFlyerThemeDialog && convocationToShare != null) {
+        val conv = convocationToShare!!
+        val themes = listOf(
+            "Playa" to "flyer_bg_beach.jpg",
+            "Montaña" to "flyer_bg_mountain.jpg",
+            "Río" to "flyer_bg_river.jpg",
+            "Cascada" to "flyer_bg_waterfall.jpg",
+            "Cañón" to "flyer_bg_canyon.jpg"
+        )
+        var isGenerating by remember { mutableStateOf(false) }
+        
+        AlertDialog(
+            onDismissRequest = { if (!isGenerating) showFlyerThemeDialog = false },
+            title = { Text("Elige un tema para el Flyer") },
+            text = {
+                if (isGenerating) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text("Generando Flyer...")
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text("Transparencia: ${flyerBgTransparency.toInt()}%", modifier = Modifier.padding(bottom = 4.dp))
+                        androidx.compose.material3.Slider(
+                            value = flyerBgTransparency,
+                            onValueChange = { flyerBgTransparency = it },
+                            valueRange = 0f..100f,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                        )
+                        LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                            item {
+                                com.gaspar.rutas.admon.ui.components.ImagePicker(
+                                    onImagePicked = { bytes ->
+                                        if (bytes != null) {
+                                            isGenerating = true
+                                            scope.launch {
+                                                try {
+                                                    val path = com.gaspar.rutas.admon.util.exportFlyerToJpg("flyer_${System.currentTimeMillis()}.jpg", conv, bytes, flyerMsg, flyerBgTransparency)
+                                                    if (path != null) {
+                                                        println("Flyer generado exitosamente en: $path")
+                                                    }
+                                                } catch (e: Exception) {
+                                                    e.printStackTrace()
+                                                } finally {
+                                                    isGenerating = false
+                                                    showFlyerThemeDialog = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) { onClick ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onClick() }
+                                            .padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.CloudUpload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(modifier = Modifier.width(16.dp))
+                                        Text("Elegir imagen personalizada...", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        items(themes) { theme ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        isGenerating = true
+                                        scope.launch {
+                                            try {
+                                                // Load bytes via compose resources
+                                                @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
+                                                val bytes = rutas_admon.composeapp.generated.resources.Res.readBytes("files/flyers/${theme.second}")
+                                                val path = com.gaspar.rutas.admon.util.exportFlyerToJpg("flyer_${System.currentTimeMillis()}.jpg", conv, bytes, flyerMsg, flyerBgTransparency)
+                                                if (path != null) {
+                                                    println("Flyer generado exitosamente en: $path")
+                                                }
+                                            } catch (e: Exception) {
+                                                e.printStackTrace()
+                                            } finally {
+                                                isGenerating = false
+                                                showFlyerThemeDialog = false
+                                            }
+                                        }
+                                    }
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Text(theme.first, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFlyerThemeDialog = false }, enabled = !isGenerating) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    } // Cierra if (showFlyerThemeDialog...)
+} // Cierra ConvocationsScreen
 
 private fun encodeUrl(input: String): String {
     val sb = StringBuilder()
@@ -1830,4 +1961,10 @@ private fun encodeUrl(input: String): String {
     }
     return sb.toString()
 }
+
+
+
+
+
+
 

@@ -179,3 +179,116 @@ actual fun saveAndOpenDocument(fileName: String, bytes: ByteArray): String? {
         null
     }
 }
+
+actual suspend fun exportFlyerToJpg(
+    fileName: String,
+    convocatoria: com.gaspar.rutas.admon.data.InvitacionRutaEntity,
+    backgroundBytes: ByteArray, fullTextMsg: String,
+    transparency: Float
+): String? {
+    return try {
+        val inputStream = java.io.ByteArrayInputStream(backgroundBytes)
+        val originalImage = javax.imageio.ImageIO.read(inputStream) ?: return null
+        
+        // Convert to a standard TYPE_INT_RGB image to avoid crashes on createGraphics
+        // or when writing back to JPG.
+        val image = java.awt.image.BufferedImage(
+            originalImage.width,
+            originalImage.height,
+            java.awt.image.BufferedImage.TYPE_INT_RGB
+        )
+        val g2d = image.createGraphics()
+        g2d.drawImage(originalImage, 0, 0, null)
+        
+        g2d.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g2d.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        
+        val width = image.width
+        val height = image.height
+        
+        val baseSize = kotlin.math.min(width, height).toFloat()
+        val titleFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, (baseSize * 0.06).toInt())
+        val subFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, (baseSize * 0.045).toInt())
+        var bodyFontSize = (baseSize * 0.035).toInt()
+        
+        fun drawTextNoShadow(text: String, font: java.awt.Font, color: java.awt.Color, yPos: Int, alignCenter: Boolean = true, xPos: Int = 0) {
+            g2d.font = font
+            val metrics = g2d.fontMetrics
+            val x = if (alignCenter) (width - metrics.stringWidth(text)) / 2 else xPos
+            g2d.color = color
+            g2d.drawString(text, x, yPos)
+        }
+
+        val plateMarginX = (width * 0.03).toInt()
+        val plateMarginY = (height * 0.03).toInt()
+                val alpha = (255 * (100f - transparency) / 100f).toInt().coerceIn(0, 255)
+        g2d.color = java.awt.Color(255, 253, 227, alpha) // Matte pale yellow with dynamic opacity
+        g2d.fillRoundRect(plateMarginX, plateMarginY, width - 2 * plateMarginX, height - 2 * plateMarginY, (width * 0.04).toInt(), (width * 0.04).toInt())
+
+        var y = (height * 0.05 + titleFont.size).toInt()
+        val tipo = if (convocatoria.tipoRuta == "E") "EVENTO" else "RUTA"
+        drawTextNoShadow("$tipo: ${convocatoria.idRuta}", titleFont, java.awt.Color(13, 71, 161), y)
+        y += (titleFont.size * 1.5).toInt()
+        
+        drawTextNoShadow(convocatoria.nombreAgrupacion.ifBlank { "Rutas Admon" }, subFont, java.awt.Color(183, 28, 28), y)
+        y += (subFont.size * 1.5).toInt()
+        
+        val cleanMsg = fullTextMsg.replace("*", "").replace("_", "")
+        val margin = (width * 0.05).toInt()
+        val maxWidth = width - 2 * margin
+        
+        var linesCount = cleanMsg.split("\n").size
+        while (y + (linesCount * bodyFontSize * 1.2) > height * 0.95 && bodyFontSize > 10) {
+            bodyFontSize -= 2
+        }
+        
+        val bodyFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, bodyFontSize)
+        g2d.font = bodyFont
+        val metrics = g2d.fontMetrics
+        
+        val lines = cleanMsg.split("\n")
+        
+        for (line in lines) {
+            val words = line.split(" ")
+            var currentLine = ""
+            for (word in words) {
+                val testLine = if (currentLine.isEmpty()) word else "$currentLine $word"
+                if (metrics.stringWidth(testLine) < maxWidth) {
+                    currentLine = testLine
+                } else {
+                    drawTextNoShadow(currentLine, bodyFont, java.awt.Color.BLACK, y, false, margin)
+                    y += metrics.height
+                    currentLine = word
+                }
+            }
+            if (currentLine.isNotEmpty()) {
+                drawTextNoShadow(currentLine, bodyFont, java.awt.Color.BLACK, y, false, margin)
+                y += metrics.height
+            }
+        }
+        
+        g2d.dispose()
+
+        val userHome = System.getProperty("user.home")
+        val downloadsDir = java.io.File(userHome, "Downloads")
+        if (!downloadsDir.exists()) downloadsDir.mkdirs()
+        
+        val file = java.io.File(downloadsDir, fileName)
+        javax.imageio.ImageIO.write(image, "jpg", file)
+        
+        if (java.awt.Desktop.isDesktopSupported()) {
+            java.awt.Desktop.getDesktop().open(file)
+        }
+        
+        file.absolutePath
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
+}
+
+
+
+
+
+
