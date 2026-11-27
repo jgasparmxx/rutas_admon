@@ -26,10 +26,10 @@ interface RutasAdmonDao {
 
 
     // --- SENDERISTAS ---
-    @Query("SELECT * FROM senderistas WHERE rol NOT IN ('A', 'O') ORDER BY nombre ASC")
+    @Query("SELECT * FROM senderistas ORDER BY nombre ASC")
     fun getAllSenderistasFlow(): Flow<List<SenderistaEntity>>
 
-    @Query("SELECT * FROM senderistas WHERE rol NOT IN ('A', 'O')")
+    @Query("SELECT * FROM senderistas")
     suspend fun getAllSenderistas(): List<SenderistaEntity>
 
     @Query("SELECT * FROM senderistas WHERE LOWER(email) = LOWER(:email) LIMIT 1")
@@ -194,7 +194,6 @@ interface RutasAdmonDao {
             INNER JOIN invitaciones_ruta ir ON pi.id_invitacion = ir.id_invitacion
             INNER JOIN rutas r ON ir.id_ruta = r.id
             WHERE (r.agrupacion = (SELECT nombre FROM agrupaciones WHERE id_agrupacion = :groupId LIMIT 1) OR s.id_agrupacion = :groupId)
-              AND s.rol NOT IN ('A', 'O')
         )
         ORDER BY fecha_hora_salida DESC, senderista_nombre ASC
     """)

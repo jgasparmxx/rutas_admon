@@ -491,6 +491,7 @@ actual class SyncManager actual constructor() {
             put("comentario", comentario ?: JSONObject.NULL)
             put("desglose_costos", desgloseCostos ?: JSONObject.NULL)
             put("tipo_ruta", tipoRuta)
+            put("es_publico", esPublico)
             
             val effectiveFupdate = if (fupdate > 0) fupdate else System.currentTimeMillis()
             put("fupdate", effectiveFupdate)
@@ -521,7 +522,8 @@ actual class SyncManager actual constructor() {
             comentario = if (obj.has("comentario") && !obj.isNull("comentario")) obj.optString("comentario") else null,
             desgloseCostos = if (obj.has("desglose_costos") && !obj.isNull("desglose_costos")) obj.optString("desglose_costos") else null,
             tipoRuta = obj.optString("tipo_ruta", "E"),
-            fupdate = parseIsoOrMillisToMillis(obj.opt("fupdate")) ?: 0L
+            fupdate = parseIsoOrMillisToMillis(obj.opt("fupdate")) ?: 0L,
+            esPublico = obj.optBoolean("es_publico", true)
         )
     }
 
@@ -545,6 +547,7 @@ actual class SyncManager actual constructor() {
             put("costo", costo)
             if (!comentario.isNullOrBlank()) put("comentario", comentario) else put("comentario", JSONObject.NULL)
             if (!desgloseCostos.isNullOrBlank()) put("desglose_costos", desgloseCostos) else put("desglose_costos", JSONObject.NULL)
+            put("es_publico", esPublico)
             val effectiveFupdate = if (fupdate > 0) fupdate else System.currentTimeMillis()
             val isoUpdate = formatMillisToIsoTimestamp(effectiveFupdate)
             if (isoUpdate != null) put("fupdate", isoUpdate)
@@ -574,7 +577,8 @@ actual class SyncManager actual constructor() {
             costo = obj.optDouble("costo", 0.0),
             comentario = if (obj.has("comentario") && !obj.isNull("comentario")) obj.optString("comentario") else null,
             desgloseCostos = if (obj.has("desglose_costos") && !obj.isNull("desglose_costos")) obj.optString("desglose_costos") else null,
-            fupdate = parseIsoOrMillisToMillis(obj.opt("fupdate")) ?: 0L
+            fupdate = parseIsoOrMillisToMillis(obj.opt("fupdate")) ?: 0L,
+            esPublico = obj.optBoolean("es_publico", true)
         )
     }
 
@@ -676,12 +680,11 @@ actual class SyncManager actual constructor() {
 
     private suspend fun syncAgrupaciones(db: RutasAdmonDatabase, groupId: String, localMax: Long = 0L) {
         val dao = db.rutasAdmonDao()
-        val localMaxStr = java.net.URLEncoder.encode(formatMillisToIsoTimestamp(localMax) ?: "1970-01-01T00:00:00Z", "UTF-8")
         val isOrganizador = SessionManager.getAdminRole() == "O" || groupId == "ORGANIZADOR"
         val response = if (isOrganizador) {
-            executeGet("agrupaciones?fupdate=gt.$localMaxStr")
+            executeGet("agrupaciones")
         } else {
-            executeGet("agrupaciones?id_agrupacion=eq.${encode(groupId)}&fupdate=gt.$localMaxStr")
+            executeGet("agrupaciones?id_agrupacion=ilike.${encode(groupId)}")
         }
         val array = JSONArray(response)
         for (i in 0 until array.length()) {
@@ -695,10 +698,9 @@ actual class SyncManager actual constructor() {
 
     private suspend fun syncSenderistas(db: RutasAdmonDatabase, localMax: Long = 0L) {
         val dao = db.rutasAdmonDao()
-        val localMaxStr = java.net.URLEncoder.encode(formatMillisToIsoTimestamp(localMax) ?: "1970-01-01T00:00:00Z", "UTF-8")
         val isOrganizador = SessionManager.getAdminRole() == "O"
         if (isOrganizador) {
-            val response = executeGet("senderistas?fupdate=gt.$localMaxStr&limit=10000")
+            val response = executeGet("senderistas?limit=10000")
             val array = JSONArray(response)
             for (i in 0 until array.length()) {
                 val remote = jsonToSenderistaEntity(array.getJSONObject(i))
@@ -726,14 +728,11 @@ actual class SyncManager actual constructor() {
         val localGroups = dao.getAllAgrupaciones()
         for (group in localGroups) {
             val groupId = group.idAgrupacion
-            val remoteEmails = mutableSetOf<String>()
-            val response = executeGet("senderistas?id_agrupacion=eq.${encode(groupId)}&fupdate=gt.$localMaxStr&limit=10000")
+            val response = executeGet("senderistas?id_agrupacion=ilike.${encode(groupId)}&limit=10000")
             val array = JSONArray(response)
 
             for (i in 0 until array.length()) {
                 val remote = jsonToSenderistaEntity(array.getJSONObject(i))
-                remoteEmails.add(remote.email)
-
                 val local = dao.getSenderistaByEmail(remote.email)
                 if (local == null || remote.fupdate >= local.fupdate || local.rol != remote.rol || local.nivelSenderista != remote.nivelSenderista || local.sexo.equals("X", ignoreCase = true)) {
                     val grpId = remote.idAgrupacion?.trim()?.ifBlank { null }
@@ -752,25 +751,13 @@ actual class SyncManager actual constructor() {
                     syncRoutesForHikerInternal(db, remote.email)
                 }
             }
-
-            // Limpiar senderistas locales que ya no pertenezcan al grupo en la nube
-            // Desactivado para sincronización delta (Opción B)
-            /*
-            val localHikers = dao.getSenderistasByAgrupacion(groupId)
-            for (localHiker in localHikers) {
-                if (localHiker.email !in remoteEmails) {
-                    dao.deleteSenderista(localHiker)
-                }
-            }
-            */
         }
     }
 
     private suspend fun syncRutas(db: RutasAdmonDatabase, localMax: Long = 0L) {
         val dao = db.rutasAdmonDao()
-        val localMaxStr = java.net.URLEncoder.encode(formatMillisToIsoTimestamp(localMax) ?: "1970-01-01T00:00:00Z", "UTF-8")
         val remoteIds = mutableSetOf<String>()
-        val response = executeGet("rutas?fupdate=gt.$localMaxStr&order=fecha.desc&limit=10000")
+        val response = executeGet("rutas?order=fecha.desc&limit=10000")
         val array = JSONArray(response)
 
         for (i in 0 until array.length()) {
@@ -849,7 +836,7 @@ actual class SyncManager actual constructor() {
         }
 
         // 2. Descargar actualizaciones remotas
-        val getResp = executeGet("eventos?fupdate=gt.$localMax&limit=10000")
+        val getResp = executeGet("eventos?limit=10000")
         val remoteArr = JSONArray(getResp)
         for (i in 0 until remoteArr.length()) {
             val remote = jsonToEventoEntity(remoteArr.getJSONObject(i))
@@ -862,7 +849,6 @@ actual class SyncManager actual constructor() {
 
     private suspend fun syncInvitaciones(db: RutasAdmonDatabase, localMax: Long = 0L) {
         val dao = db.rutasAdmonDao()
-        val localMaxStr = java.net.URLEncoder.encode(formatMillisToIsoTimestamp(localMax) ?: "1970-01-01T00:00:00Z", "UTF-8")
         val locals = dao.getAllInvitaciones()
 
         // 1. Subir/actualizar invitaciones locales a la nube
@@ -933,7 +919,7 @@ actual class SyncManager actual constructor() {
         }
 
         // 2. Descargar actualizaciones remotas
-        val getResp = executeGet("invitaciones_ruta?fupdate=gt.$localMaxStr&order=fecha_hora_salida.asc&limit=10000")
+        val getResp = executeGet("invitaciones_ruta?order=fecha_hora_salida.asc&limit=10000")
         val remoteArr = JSONArray(getResp)
         for (i in 0 until remoteArr.length()) {
             val remote = jsonToInvitacionEntity(remoteArr.getJSONObject(i))
@@ -948,7 +934,6 @@ actual class SyncManager actual constructor() {
 
     private suspend fun syncParticipantes(db: RutasAdmonDatabase, localMax: Long = 0L) {
         val dao = db.rutasAdmonDao()
-        val localMaxStr = java.net.URLEncoder.encode(formatMillisToIsoTimestamp(localMax) ?: "1970-01-01T00:00:00Z", "UTF-8")
         val invitaciones = dao.getAllInvitaciones()
 
         // 1. Obtener los emails válidos en la nube para no violar la Foreign Key
@@ -1010,7 +995,7 @@ actual class SyncManager actual constructor() {
         // 3. Descargar participantes remotos (excluyendo el blob)
         val remoteKeys = mutableSetOf<Pair<Int, String>>()
         try {
-            val getResp = executeGet("participantes_invitacion?fupdate=gt.$localMaxStr&select=id_invitacion,email_senderista,telefono_senderista,cooperacion,fecha_cooperacion,fecha_registro,fecha_subida_comprobante,fupdate&limit=10000")
+            val getResp = executeGet("participantes_invitacion?select=id_invitacion,email_senderista,telefono_senderista,cooperacion,fecha_cooperacion,fecha_registro,fecha_subida_comprobante,fupdate&limit=10000")
             val remoteArr = JSONArray(getResp)
 
             for (i in 0 until remoteArr.length()) {

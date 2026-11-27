@@ -353,6 +353,7 @@ fun RoutesScreen(db: RutasAdmonDatabase) {
     if (showAddInvitationDialog && routeForNewInvitation != null) {
         val route = routeForNewInvitation!!
         
+        var esPublico by remember { mutableStateOf(true) }
         var departureMillis by remember { mutableStateOf<Long?>(null) }
         var deadlineMillis by remember { mutableStateOf<Long?>(null) }
         var dateErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -440,6 +441,40 @@ fun RoutesScreen(db: RutasAdmonDatabase) {
                 ) {
                     if (errorMessage != null) {
                         Text(errorMessage!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    
+                    // Selector de Invitación Pública / Restringida
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "¿Invitación pública?",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (esPublico) "Pública (Acceso para miembros de otras comunidades)" else "Privada (Restringida sólo a miembros de la comunidad)",
+                                fontSize = 11.sp,
+                                color = if (esPublico) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Switch(
+                            checked = esPublico,
+                            onCheckedChange = { esPublico = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF2E7D32)
+                            )
+                        )
                     }
                     
                     OutlinedTextField(
@@ -742,9 +777,15 @@ fun RoutesScreen(db: RutasAdmonDatabase) {
                                     nombreAgrupacion = groupName,
                                     costo = costoInput.toDoubleOrNull() ?: 0.0,
                                     comentario = comentarioInput.ifBlank { null },
-                                    desgloseCostos = com.gaspar.rutas.admon.util.CostBreakdownHelper.buildJson(costConcepts).ifBlank { null }
+                                    desgloseCostos = com.gaspar.rutas.admon.util.CostBreakdownHelper.buildJson(costConcepts).ifBlank { null },
+                                    esPublico = esPublico
                                 )
                                 dao.insertInvitacion(newConv)
+                                
+                                if (route.publico != esPublico) {
+                                    val updatedRoute = route.copy(publico = esPublico, fupdate = System.currentTimeMillis())
+                                    dao.insertRuta(updatedRoute)
+                                }
                                 
                                 // Lanzar sincronización en background de inmediato
                                 kotlinx.coroutines.GlobalScope.launch {

@@ -721,6 +721,7 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
         var cooperationInput by remember(conv) { mutableStateOf(conv.cooperacionMinima.toString()) }
         var costoInput by remember(conv) { mutableStateOf(conv.costo.toString()) }
         var comentarioInput by remember(conv) { mutableStateOf(conv.comentario ?: "") }
+        var esPublicoInput by remember(conv) { mutableStateOf(conv.esPublico) }
         
         var costConcepts by remember(conv) { 
             mutableStateOf(com.gaspar.rutas.admon.util.CostBreakdownHelper.parseJson(conv.desgloseCostos))
@@ -799,8 +800,42 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
                     if (errorMessage.isNotBlank()) {
                         Text(errorMessage, color = Color.Red, fontSize = 13.sp)
                     }
+
+                    // Selector de Convocatoria Pública / Privada
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "¿Invitación pública?",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (esPublicoInput) "Pública (Acceso para miembros de otras comunidades)" else "Privada (Restringida sólo a miembros de la comunidad)",
+                                fontSize = 11.sp,
+                                color = if (esPublicoInput) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Switch(
+                            checked = esPublicoInput,
+                            onCheckedChange = { esPublicoInput = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF2E7D32)
+                            )
+                        )
+                    }
                     
-                    // Fechas en el mismo renglÃ³n
+                    // Fechas en el mismo renglón
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1096,7 +1131,8 @@ fun ConvocationsScreen(db: RutasAdmonDatabase) {
                                     costo = costoInput.toDoubleOrNull() ?: 0.0,
                                     comentario = comentarioInput.ifBlank { null },
                                     desgloseCostos = com.gaspar.rutas.admon.util.CostBreakdownHelper.buildJson(costConcepts).ifBlank { null },
-                                    fupdate = 0L
+                                    fupdate = 0L,
+                                    esPublico = esPublicoInput
                                 )
                                 dao.insertInvitacion(updatedConv)
                                 
@@ -1428,6 +1464,7 @@ $instructionsText
         var deadlineMillis by remember(eventToEdit) { 
             mutableStateOf(eventToEdit?.fechaLimiteRegistro?.toLongOrNull() ?: (departureMillis - 86400000L)) 
         }
+        var esPublicoInput by remember(eventToEdit) { mutableStateOf(eventToEdit?.esPublico ?: true) }
         var dateErrorMessage by remember { mutableStateOf<String?>(null) }
         
         LaunchedEffect(departureMillis, deadlineMillis) {
@@ -1507,6 +1544,40 @@ $instructionsText
                 ) {
                     if (errorMessage.isNotBlank()) {
                         Text(errorMessage, color = Color.Red, fontSize = 13.sp)
+                    }
+
+                    // Selector de Evento Público / Privado
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "¿Evento público?",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (esPublicoInput) "Público (Acceso para miembros de otras comunidades)" else "Privado (Restringido sólo a miembros de la comunidad)",
+                                fontSize = 11.sp,
+                                color = if (esPublicoInput) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Switch(
+                            checked = esPublicoInput,
+                            onCheckedChange = { esPublicoInput = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF2E7D32)
+                            )
+                        )
                     }
                     
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1814,7 +1885,8 @@ $instructionsText
                                         comentario = comentarioInput.ifBlank { null },
                                         desgloseCostos = com.gaspar.rutas.admon.util.CostBreakdownHelper.buildJson(costConcepts).ifBlank { null },
                                         tipoRuta = "E",
-                                        fupdate = 0L
+                                        fupdate = 0L,
+                                        esPublico = esPublicoInput
                                     )
                                     val localId = dao.insertEvento(newEvent)
                                     kotlinx.coroutines.GlobalScope.launch {
@@ -1843,7 +1915,8 @@ $instructionsText
                                         comentario = comentarioInput.ifBlank { null },
                                         desgloseCostos = com.gaspar.rutas.admon.util.CostBreakdownHelper.buildJson(costConcepts).ifBlank { null },
                                         tipoRuta = "E",
-                                        fupdate = 0L
+                                        fupdate = 0L,
+                                        esPublico = esPublicoInput
                                     )
                                     dao.insertEvento(updatedEvent)
                                     kotlinx.coroutines.GlobalScope.launch {

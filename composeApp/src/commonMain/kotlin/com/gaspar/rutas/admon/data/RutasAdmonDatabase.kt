@@ -15,7 +15,7 @@ import androidx.room.RoomDatabaseConstructor
         RequisitosSenderismoEntity::class,
         EventoEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 @ConstructedBy(RutasAdmonDatabaseConstructor::class)

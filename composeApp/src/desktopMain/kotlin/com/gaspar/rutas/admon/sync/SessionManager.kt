@@ -31,7 +31,7 @@ actual object SessionManager {
 
     actual fun getLoggedInGroupId(): String? {
         val props = loadProps()
-        return props.getProperty("groupId")
+        return props.getProperty("groupId") ?: props.getProperty("appGroupId")
     }
 
     actual fun setLoggedInGroupId(groupId: String?) {

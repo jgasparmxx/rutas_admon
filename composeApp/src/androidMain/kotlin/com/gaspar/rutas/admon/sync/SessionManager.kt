@@ -9,7 +9,7 @@ actual object SessionManager {
     }
 
     actual fun getLoggedInGroupId(): String? {
-        return sharedPrefs.getString("groupId", null)
+        return sharedPrefs.getString("groupId", null) ?: sharedPrefs.getString("appGroupId", null)
     }
 
     actual fun setLoggedInGroupId(groupId: String?) {

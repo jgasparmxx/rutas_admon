@@ -266,7 +266,10 @@ data class InvitacionRutaEntity(
     val tipoRuta: String = "S",
     
     @ColumnInfo(name = "fupdate")
-    val fupdate: Long = 0L
+    val fupdate: Long = 0L,
+
+    @ColumnInfo(name = "es_publico", defaultValue = "1")
+    val esPublico: Boolean = true
 )
 
 @Entity(tableName = "requisitos_senderismo")
@@ -420,7 +423,10 @@ data class EventoEntity(
     val tipoRuta: String = "E",
     
     @ColumnInfo(name = "fupdate")
-    val fupdate: Long = 0L
+    val fupdate: Long = 0L,
+
+    @ColumnInfo(name = "es_publico", defaultValue = "1")
+    val esPublico: Boolean = true
 )
 
 data class ConvocatoriaConRuta(
@@ -465,7 +471,8 @@ fun EventoEntity.toInvitacionRutaEntity(): InvitacionRutaEntity {
         comentario = this.comentario,
         desgloseCostos = this.desgloseCostos,
         tipoRuta = this.tipoRuta,
-        fupdate = this.fupdate
+        fupdate = this.fupdate,
+        esPublico = this.esPublico
     )
 }
 
